@@ -238,10 +238,11 @@ function micClick(which){
   }
   if(SR&&!C){
     try{
-      rec=new SR();rec.lang=which==='no'?'nb-NO':((LANGS.find(l=>l[0]===lang)||[])[2]||'en-GB');rec.interimResults=true;rec.maxAlternatives=1;
+      rec=new SR();let feil='';rec.lang=which==='no'?['nb-NO','no-NO'][noIdx%2]:((LANGS.find(l=>l[0]===lang)||[])[2]||'en-GB');rec.interimResults=true;rec.maxAlternatives=1;
       rec.onresult=e=>{let t='';for(const r of e.results)t+=r[0].transcript;$('q').value=t};
       rec.onstart=()=>{listening=true;micLabel();$('hint').textContent='Jeg hører … Si ordet.'};
       rec.onerror=e=>{
+        feil=(e&&e.error)||'ukjent';
         if(e&&e.error==='not-allowed'&&navigator.mediaDevices&&navigator.mediaDevices.getUserMedia&&!askedMic){
           askedMic=true;
           navigator.mediaDevices.getUserMedia({audio:true}).then(st=>{st.getTracks().forEach(t=>t.stop());$('hint').textContent='Mikrofonen er klar. Trykk på knappen igjen og si ordet.'})
@@ -250,7 +251,8 @@ function micClick(which){
         else if(e&&e.error==='no-speech'){$('hint').textContent='Jeg hørte ikke noe. Trykk og si ordet igjen.'}
         else if(e&&e.error==='language-not-supported'){$('hint').textContent='Nettleseren forstår ikke dette språket. Skriv ordet i stedet.'}
         else $('hint').textContent='Mikrofonen forsto ikke ordet. Prøv igjen.'};
-      rec.onend=()=>{listening=false;micLabel();if($('hint').textContent.startsWith('Jeg hører'))$('hint').textContent='';if($('q').value.trim())search($('q').value)};
+      rec.onend=()=>{listening=false;micLabel();if($('hint').textContent.startsWith('Jeg hører'))$('hint').textContent='';if($('q').value.trim())search($('q').value);
+        else if(which==='no'&&!/not-allowed|aborted/.test(feil)){noIdx++;$('hint').textContent='Jeg oppfattet ikke ordet. Trykk en gang til og si for eksempel «en hammer». (Kode: '+(feil||'tomt svar')+', '+rec.lang+')'}};
       $('q').value='';rec.start();
     }catch(e){kbHint()}
     return;
