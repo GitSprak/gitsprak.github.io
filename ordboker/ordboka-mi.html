@@ -377,7 +377,12 @@ function buildTreff(a){
   else if(wc==='adjektiv'){const g2=t=>{const f=inf.find(x=>x.word_form&&x.tags.length===t.length&&t.every(y=>x.tags.includes(y)));return f?f.word_form:''};
     b={hankjonn_hunkjonn:g2(['Pos','Masc/Fem','Ind','Sing']),intetkjonn:g2(['Pos','Neuter','Ind','Sing']),bestemt_form:g2(['Pos','Def','Sing']),flertall:g2(['Pos','Plur']),komparativ:g2(['Cmp']),superlativ:g2(['Sup','Ind'])}}
   else b={grunnform:lem.lemma};
-  const o={expl:[],ex:[]}; walkDefs(a.body&&a.body.definitions,o);
+  // Første betydning, med mindre en annen er mer enn dobbelt så utfyllende (hammer: verktøy før bergvegg)
+  const sider=((a.body&&a.body.definitions)||[]).flatMap(d=>{const u=(d.elements||[]).filter(e=>e.type_==='definition');return u.length?u:[d]});
+  const str=d=>JSON.stringify(d||'').length;
+  const stor=sider.reduce((m,d)=>str(d)>str(m)?d:m,sider[0]);
+  const valgt=str(stor)>2*str(sider[0])?stor:sider[0];
+  const o={expl:[],ex:[]}; walkDefs(valgt?[valgt]:[],o);
   const main=o.expl.find(e=>!e.refs), syn=o.expl.find(e=>e.refs&&(!main||e.sense===main.sense));
   let forkl=main?main.t:''; if(syn&&syn.t&&syn.t!==forkl)forkl=forkl?forkl+' (synonym: '+syn.t+')':'samme som: '+syn.t;
   const finite=new Set([...['er','var','har','hadde','kan','kunne','skal','skulle','vil','ville','må','måtte','blir','ble','går','gikk','får','fikk','gjør','gjorde','sier','sa','ser','så','tar','tok','kommer','kom','liker','bor','spiser','drikker','jobber','leser'],
