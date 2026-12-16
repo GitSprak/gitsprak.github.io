@@ -1,6 +1,9 @@
+@font-face{font-family:"Overskrift";src:url("fonter/overskrift.woff2") format("woff2");font-weight:200 800;font-display:swap}
+@font-face{font-family:"Tekst";src:url("fonter/tekst.woff2") format("woff2");font-weight:400;font-display:swap}
+@font-face{font-family:"Tekst";src:url("fonter/tekst-fet.woff2") format("woff2");font-weight:700;font-display:swap}
 :root{--ink:#17262b;--bg:#fbf7ee;--card:#fff}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font:19px/1.6 system-ui,"Segoe UI",Verdana,sans-serif}
+body{margin:0;background:var(--bg);color:var(--ink);font:19px/1.6 "Tekst",system-ui,sans-serif}
 .ramme{max-width:1000px;margin:0 auto;padding:0 20px}
 header{background:#12363d;color:#fff}
 .topp{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center;padding-block:14px}
@@ -9,6 +12,7 @@ nav{display:flex;flex-wrap:wrap;gap:8px}
 nav a{color:#fff;text-decoration:none;font-weight:700;padding:6px 14px;border-radius:22px;border:2px solid #ffffff55}
 nav a[aria-current]{background:#fff;color:#12363d}
 .banner{background:var(--farge);color:#fff;padding:26px 0}
+h1,h2,.logo{font-family:"Overskrift",system-ui,sans-serif}
 .banner h1{margin:0;font-size:34px}.banner p{margin:4px 0 0}
 .rutenett{list-style:none;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,280px),1fr));gap:18px;margin:26px 0}
 .kort{display:block;height:100%;background:var(--card);border:3px solid var(--farge);border-radius:18px;padding:20px;text-decoration:none;color:inherit;text-align:center}
