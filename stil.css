@@ -26,3 +26,4 @@ button{font:inherit;font-weight:700;min-height:44px;padding:6px 18px;border-radi
 .tom{background:#fff3c4;border-radius:14px;padding:14px 18px;margin:26px 0}
 a:focus-visible,button:focus-visible{outline:4px solid #ffc857;outline-offset:2px}
 footer{margin-top:50px;padding:20px 0;border-top:1px solid #d5deea;font-size:16px}
+main:focus{outline:none}
