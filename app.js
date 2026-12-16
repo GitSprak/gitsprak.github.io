@@ -50,7 +50,7 @@ function vis() {
   const inn = el("div", { class: "ramme" });
   if (!del) inn.append(el("ul", { class: "rutenett" }, ...DELER.map(d => kort(`#/${d.id}`, d, d.farge))));
   else if (under?.ord) inn.append(el("ul", { class: "rutenett" }, ...under.ord.map(ordkort)));
-  else if (!under && del.under) inn.append(el("ul", { class: "rutenett" }, ...del.under.map(u => kort(`#/${del.id}/${u.id}`, u, del.farge))));
+  else if (!under && del.under) inn.append(el("ul", { class: "rutenett" }, ...del.under.map(u => kort(u.lenke || `#/${del.id}/${u.id}`, u, del.farge))));
   else if (x.ressurser?.length) inn.append(el("ul", { class: "rutenett" }, ...x.ressurser.map(r => kort(r.lenke, { navn: r.tittel, tekst: r.tekst, tegn: del.tegn }, del.farge))));
   else inn.append(el("p", { class: "tom" }, "Her kommer det innhold snart."));
   document.title = del ? `${x.navn} – GitSpråk` : "GitSpråk";

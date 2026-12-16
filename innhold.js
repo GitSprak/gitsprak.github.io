@@ -3,6 +3,7 @@
 //   { tittel: "Navn", tekst: "Kort forklaring", lenke: "oppgaver/filnavn.html" },
 const DELER = [
   { id: "ordboker", navn: "Ordbøker", tekst: "Ord med bilde og lyd.", farge: "#1f56a8", tegn: "bok", under: [
+    { id: "ordboka-mi", navn: "Ordboka mi", tekst: "Si eller skriv et ord. Få det på norsk med alle formene.", tegn: "bok", lenke: "ordboker/ordboka-mi.html" },
     { id: "verktoy", navn: "Verktøy", tekst: "Vanlige verktøy på byggeplassen.", tegn: "hammer", ord: [
       ["en","hammer","hammer","Jeg slår inn spikeren med hammeren."],
       ["ei","sag","sag","Jeg kapper planken med saga."],
