@@ -391,7 +391,7 @@ function buildTreff(a){
     else if(wc==='adjektiv'&&b.intetkjonn)ex=(mal==='nn'?'Det er ':'Det er ')+b.intetkjonn;
   }
   if(ex){ex=ex.charAt(0).toUpperCase()+ex.slice(1);if(!/[.!?…]$/.test(ex))ex+='.'}
-  return {ord:lem.lemma,ordklasse:wc,kjonn:wc==='substantiv'?g:'',forklaring:forkl,boying:b,eksempel:ex,eksempel_oversatt:'',oversettelse:'',_id:a.article_id};
+  return {vekt:o.expl.length+o.ex.length,ord:lem.lemma,ordklasse:wc,kjonn:wc==='substantiv'?g:'',forklaring:forkl,boying:b,eksempel:ex,eksempel_oversatt:'',oversettelse:'',_id:a.article_id};
 }
 const clean=w=>String(w||'').toLowerCase().replace(/^(en|ei|et|ein|eit|å)\s+/,'').replace(/[.!?,]+$/,'').trim();
 async function apiSearch(word){
@@ -402,8 +402,13 @@ async function apiSearch(word){
     let cands=[], fromNorsk=false;
     const t=await gtrans(word,'auto',tl).catch(()=>null);
     if(t&&/^(no|nb|nn)$/.test(t.src)){fromNorsk=true;cands=[clean(word)]}
-    else if(t){cands=[clean(t.main),...t.alts.map(clean)]}
+    else if(t){
+      // Ikke gjenkjent som morsmålet: finnes ordet i Ordbøkene, er det norsk
+      if(t.src.split('-')[0]!==ml.split('-')[0] && (await ordbok(dict,clean(word)).catch(()=>[])).length){fromNorsk=true;cands=[clean(word)]}
+      else cands=[clean(t.main),...t.alts.map(clean)];
+    }
     else cands=[clean(word)];
+    const paaMorsmaal=!!t&&t.src.split('-')[0]===ml.split('-')[0];
     cands=[...new Set(cands.filter(Boolean))].slice(0,4);
     // 2. Slå opp i Ordbøkene
     const ids=[];
@@ -413,9 +418,11 @@ async function apiSearch(word){
     const arts=await Promise.all(ids.map(id=>article(dict,id).catch(()=>null)));
     const treff=arts.filter(Boolean).map(buildTreff).filter(Boolean);
     if(!treff.length)throw new Error('none');
+    const orden=treff.map(x=>x.ord);
+    treff.sort((a,b)=>orden.indexOf(a.ord)-orden.indexOf(b.ord)||b.vekt-a.vekt);
     // 3. Oversett tilbake til morsmålet
     await Promise.all(treff.map(async(x,i)=>{
-      if(i===0&&!fromNorsk)x.oversettelse=word;
+      if(i===0&&!fromNorsk&&paaMorsmaal)x.oversettelse=word;
       else{const r2=await gtrans(x.ord,tl,ml).catch(()=>null);x.oversettelse=r2?r2.main:''}
       if(x.eksempel){const r3=await gtrans(x.eksempel,tl,ml).catch(()=>null);x.eksempel_oversatt=r3?r3.main:''}
     }));
