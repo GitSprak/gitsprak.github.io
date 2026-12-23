@@ -97,6 +97,7 @@ li .w{overflow-wrap:anywhere}li small{display:block;font-size:13px;font-weight:6
   </div>
   <form id="form" autocomplete="off">
     <p id="intro">Kjør om kapp i ro og mak. Alle med lenken ser kartene nærme seg målet.</p>
+    <div id="join"><label for="paste">Har du fått en lenke? Lim den inn her</label><input id="paste" inputmode="url" placeholder="Lenken fra familien"></div>
     <div><label for="name">Hva heter du?</label><input id="name" maxlength="16" required></div>
     <div><span class="l">Hva skal du?</span><div class="row" id="roles">
       <button type="button" data-r="d" aria-pressed="true">Jeg er på tur hjem</button>
@@ -125,9 +126,11 @@ li .w{overflow-wrap:anywhere}li small{display:block;font-size:13px;font-weight:6
     <div id="me"><p id="state" role="status"></p>
       <div id="chips"></div>
       <div class="row"><button id="tog">Stopp deling</button><button id="goal">Sett mål</button></div></div>
+    <p class="note" id="same" hidden></p>
     <ol id="list"></ol>
     <p class="note" id="info"></p>
     <p id="link" hidden></p>
+    <button id="leave">Bytt løp</button>
   </div>
 </main>
 
@@ -168,7 +171,11 @@ const store = {get(k){try{return JSON.parse(localStorage.getItem('kart.'+k))}cat
 const b64 = b => btoa(String.fromCharCode(...b)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=/g,'');
 const rnd = n => b64(crypto.getRandomValues(new Uint8Array(n)));
 let me = Object.assign({name:'', driver:'rev', color:'rød', role:'d'}, store.get('me'));
-let secret = (location.hash.match(/^#r=([\w-]{22})$/) || [])[1] || null;
+const code = t => (String(t).match(/r(?:=|%3D)([\w-]{22})(?![\w-])/i) || [])[1] || null;
+let secret = code(location.hash);
+const prev = store.get('sess');
+// Åpnes siden uten kode, fortsetter vi i løpet telefonen allerede er med i
+if (!secret && prev && prev.secret) { secret = prev.secret; try { history.replaceState(null, '', '#r=' + secret); } catch {} }
 let sess = null, demo = false, clients = [], key, base, goal = null, map = null, goalPin = null, pending = null;
 let sharing = false, watch = null, fix = null, lastSent = null, lock = null, picking = false, fitted = false, online = false;
 const players = new Map(), pins = new Map(), seen = new Map();
@@ -181,6 +188,7 @@ const okPos = p => p && Number.isFinite(p.lat) && Number.isFinite(p.lon) && Math
 
 /* ---------- Startskjerm ---------- */
 function drawStart() {
+  $('join').hidden = !!secret;
   $('racer').innerHTML = `<svg width="120" height="101">${kart(me.driver, me.color)}</svg>`;
   $('drivers').innerHTML = Object.keys(HEADS).map(d => `<button type="button" data-d="${d}" aria-pressed="${d===me.driver}">${kart(d, me.color)}${NAMES[d]}</button>`).join('');
   $('colors').innerHTML = Object.keys(COLORS).map(c => `<button type="button" data-c="${c}" aria-label="${c}" aria-pressed="${c===me.color}" style="background:${COLORS[c]}"></button>`).join('');
@@ -193,8 +201,10 @@ $('form').addEventListener('click', e => { const b = e.target.closest('button');
   if (b.dataset.d) me.driver = b.dataset.d; else if (b.dataset.c) me.color = b.dataset.c; else if (b.dataset.r) me.role = b.dataset.r; else return;
   const q = b.dataset.d ? `[data-d="${b.dataset.d}"]` : b.dataset.c ? `[data-c="${b.dataset.c}"]` : null;
   drawStart(); if (q) document.querySelector(q).focus(); });
+$('paste').addEventListener('input', e => { const c = code(e.target.value); if (c) { secret = c; try { history.replaceState(null, '', '#r=' + c); } catch {} $('msg').textContent = ''; drawStart(); $('name').focus(); } });
 $('form').addEventListener('submit', e => { e.preventDefault();
   me.name = $('name').value.trim().slice(0,16); if (!me.name) return;
+  if (!secret && $('paste').value.trim()) { $('msg').textContent = 'Lenken mangler koden på slutten. Be om å få den tilsendt på nytt med «Del lenken».'; return; }
   if (!window.isSecureContext || !crypto.subtle) { $('msg').textContent = 'Siden må åpnes fra en https-adresse for å kunne dele posisjon.'; return; }
   if (!window.mqtt) { $('msg').textContent = 'Fikk ikke lastet alt. Sjekk nettet og last siden på nytt.'; return; }
   store.set('me', me);
@@ -207,6 +217,8 @@ $('demo').onclick = () => { demo = true; me.name = $('name').value.trim() || 'Du
 async function setup() {
   const h = async s => new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s + ':' + secret)));
   key = await crypto.subtle.importKey('raw', await h('nokkel'), 'AES-GCM', false, ['encrypt','decrypt']);
+  const n = await h('navn'), W = ['ELG','REV','GRAN','NISSE','SLEDE','STJERNE','LYKT','SNØ'];
+  $('same').hidden = false; $('same').innerHTML = `Løpet deres heter <b>${W[n[0] % 8]} ${10 + n[1] % 90}</b>. Alle må ha samme navn her for å se hverandre.`;
   base = 'hjemtiljul/' + b64((await h('rom')).slice(0,18)) + '/';
 }
 const aad = n => new TextEncoder().encode(n);
@@ -223,7 +235,7 @@ async function receive(topic, buf) {
   try { const u = new Uint8Array(buf); o = JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM', iv:u.slice(0,12), additionalData:aad(name)}, key, u.slice(12)))); } catch { return; }
   if (!Number.isFinite(o.s) || o.s <= (seen.get(name) || 0) || Date.now() - o.s > KEEP*1000) return;
   seen.set(name, o.s);
-  if (name === 'maal') { if (okPos(o)) { goal = o; checkDone(); } }
+  if (name === 'maal') { if (okPos(o)) { goal = o; sess.goal = o; store.set('sess', sess); checkDone(); } }
   else if (o.off) players.delete(name);
   else if (name !== sess.id) players.set(name, o);
   render();
@@ -232,7 +244,7 @@ function connect() {
   clients = BROKERS.map(({url, v, username, password}) => {
     const c = mqtt.connect(url, {protocolVersion:v, username, password, clean:true, clientId:'kart_' + rnd(10), reconnectPeriod:5000, connectTimeout:15000, keepalive:30});
     const net = () => { online = clients.some(x => x.connected); render(); };
-    c.on('connect', () => { c.subscribe(base + '+', {qos:1}); if (goal && goal.s) send('maal', goal); if (sess.on || sess.done) publishMe(true); net(); });
+    c.on('connect', () => { c.subscribe(base + '+', {qos:1}); setTimeout(() => goal && c.connected && send('maal', goal), 4000); if (sess.on || sess.done) publishMe(true); net(); });
     c.on('close', net); c.on('message', receive); c.on('error', () => {});
     return c; });
 }
@@ -297,7 +309,7 @@ function render() {
   // Kart
   if (map) {
     list.forEach(p => { const icon = L.divIcon({className:'', iconSize:[58,48], iconAnchor:[29,40], html:`<div class="pin${old(p) ? ' old' : ''}">${kart(p.d, p.c)}<b>${esc(p.n)}</b></div>`});
-      const m = pins.get(p.id); if (m) { m.setLatLng([p.lat, p.lon]); m.setIcon(icon); } else pins.set(p.id, L.marker([p.lat, p.lon], {icon, keyboard:false}).addTo(map)); });
+      const m = pins.get(p.id); if (m) { m.setLatLng([p.lat, p.lon]); m.setIcon(icon); } else { pins.set(p.id, L.marker([p.lat, p.lon], {icon, keyboard:false}).addTo(map)); fitted = false; } });
     for (const [id, m] of pins) if (!have.has(id)) { m.remove(); pins.delete(id); }
     if (goal) { if (!goalPin) goalPin = L.marker([goal.lat, goal.lon], {keyboard:false, icon:L.divIcon({className:'', iconSize:[54,50], iconAnchor:[27,48], html:`<div class="pin">${$('home').outerHTML.replace('id="home"','')}<b>Mål</b></div>`})}).addTo(map); else goalPin.setLatLng([goal.lat, goal.lon]); }
     if (!fitted && (list.length || goal)) { fitted = true; fitAll(); }
@@ -322,6 +334,7 @@ async function enter() {
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom:19, attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>'}).addTo(map);
     map.on('click', e => { if (picking) { const w = e.latlng.wrap(); choose(w.lat, w.lng); } }); }
   if (demo) { runDemo(); return; }
+  if (okPos(sess.goal)) { goal = sess.goal; seen.set('maal', goal.s); }
   await setup(); connect(); if (sess.on) startGps(); render();
 }
 function runDemo() {
@@ -332,10 +345,11 @@ function runDemo() {
   step(); setInterval(step, 1000);
 }
 $('fit').onclick = fitAll;
+$('leave').onclick = async () => { if (sharing) { await stopShare(); await new Promise(r => setTimeout(r, 800)); } store.set('sess', null); history.replaceState(null, '', location.pathname); location.reload(); };
 $('goal').onclick = () => map ? pick(true) : null;
 $('pickno').onclick = () => pick(false);
 $('pickme').onclick = () => navigator.geolocation?.getCurrentPosition(p => { map.setView([p.coords.latitude, p.coords.longitude], 16); choose(p.coords.latitude, p.coords.longitude); }, () => { $('pickt').textContent = 'Fikk ikke posisjonen. Trykk på kartet i stedet.'; }, {enableHighAccuracy:true, timeout:15000});
-$('pickok').onclick = () => { const l = pending.getLatLng(); goal = {s:Date.now(), lat:+l.lat.toFixed(5), lon:+l.lng.toFixed(5)}; seen.set('maal', goal.s); sess.start = 0; send('maal', goal); pick(false); checkDone(); publishMe(true); render(); fitAll(); };
+$('pickok').onclick = () => { const l = pending.getLatLng(); goal = {s:Date.now(), lat:+l.lat.toFixed(5), lon:+l.lng.toFixed(5)}; seen.set('maal', goal.s); sess.goal = goal; sess.start = 0; store.set('sess', sess); send('maal', goal); pick(false); checkDone(); publishMe(true); render(); fitAll(); };
 $('tog').onclick = () => { $('state').dataset.err = ''; sharing ? stopShare() : startGps(); };
 $('chips').onclick = e => { const b = e.target.closest('button'); if (!b) return; sess.note = sess.note === b.textContent ? '' : b.textContent; store.set('sess', sess); publishMe(true); render(); };
 $('list').onclick = e => { const b = e.target.closest('button'), p = b && players.get(b.dataset.id); if (p && map) map.setView([p.lat, p.lon], 13); };
@@ -346,7 +360,6 @@ $('share').onclick = async () => { if (demo) { $('info').textContent = 'Lag et e
 addEventListener('hashchange', () => location.reload());
 
 $('name').value = me.name; drawStart();
-const prev = store.get('sess');
 if (prev && prev.id && secret && prev.secret === secret) { sess = prev; enter(); }
 }
 </script>
