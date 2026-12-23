@@ -135,8 +135,8 @@ li .w{overflow-wrap:anywhere}li small{display:block;font-size:13px;font-weight:6
 <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js" integrity="sha384-u4uqeACkFcoKl57rBQJHVGDd1pqhW4w8X3WjTu1ZksPdxoLqdt34jpoNkJisE25W" crossorigin="anonymous"></script>
 <script>
 {
-// Åpen, delt meldingstjeneste. Alt krypteres på telefonen før det sendes hit.
-const BROKER = 'wss://broker.emqx.io:8084/mqtt';
+// To åpne, delte meldingstjenester, så løpet går videre om én er nede. Alt krypteres på telefonen før det sendes hit.
+const BROKERS = [{url:'wss://broker.emqx.io:8084/mqtt', v:5}, {url:'wss://public.cloud.shiftr.io:443', v:4, username:'public', password:'public'}];
 const KEEP = 48 * 3600;          // sekunder før gamle posisjoner forsvinner
 const FINISH = 150;              // meter fra målet = framme
 const $ = id => document.getElementById(id);
@@ -169,7 +169,7 @@ const b64 = b => btoa(String.fromCharCode(...b)).replace(/\+/g,'-').replace(/\//
 const rnd = n => b64(crypto.getRandomValues(new Uint8Array(n)));
 let me = Object.assign({name:'', driver:'rev', color:'rød', role:'d'}, store.get('me'));
 let secret = (location.hash.match(/^#r=([\w-]{22})$/) || [])[1] || null;
-let sess = null, demo = false, client = null, key, base, goal = null, map = null, goalPin = null, pending = null;
+let sess = null, demo = false, clients = [], key, base, goal = null, map = null, goalPin = null, pending = null;
 let sharing = false, watch = null, fix = null, lastSent = null, lock = null, picking = false, fitted = false, online = false;
 const players = new Map(), pins = new Map(), seen = new Map();
 
@@ -211,11 +211,11 @@ async function setup() {
 }
 const aad = n => new TextEncoder().encode(n);
 async function send(name, obj) {
-  if (demo || !client) return;
+  if (demo || !clients.length) return;
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const ct = new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM', iv, additionalData: aad(name)}, key, new TextEncoder().encode(JSON.stringify(obj).padEnd(320))));
   const out = new Uint8Array(12 + ct.length); out.set(iv); out.set(ct, 12);
-  client.publish(base + name, mqtt.Buffer ? mqtt.Buffer.from(out) : out, {qos:1, retain:true, properties:{messageExpiryInterval:KEEP}});
+  clients.forEach(c => c.publish(base + name, out, Object.assign({qos:1, retain:true}, c.options.protocolVersion === 5 ? {properties:{messageExpiryInterval:KEEP}} : {})));
 }
 async function receive(topic, buf) {
   if (!topic.startsWith(base) || buf.length < 30 || buf.length > 2000) return;
@@ -229,10 +229,12 @@ async function receive(topic, buf) {
   render();
 }
 function connect() {
-  client = mqtt.connect(BROKER, {protocolVersion:5, clean:true, clientId:'kart_' + rnd(10), reconnectPeriod:4000, connectTimeout:15000, keepalive:30, queueQoSZero:false});
-  client.on('connect', () => { online = true; client.subscribe(base + '+', {qos:1}); if (sess.on || sess.done) publishMe(true); render(); });
-  client.on('close', () => { online = false; render(); });
-  client.on('message', receive); client.on('error', () => {});
+  clients = BROKERS.map(({url, v, username, password}) => {
+    const c = mqtt.connect(url, {protocolVersion:v, username, password, clean:true, clientId:'kart_' + rnd(10), reconnectPeriod:5000, connectTimeout:15000, keepalive:30});
+    const net = () => { online = clients.some(x => x.connected); render(); };
+    c.on('connect', () => { c.subscribe(base + '+', {qos:1}); if (goal && goal.s) send('maal', goal); if (sess.on || sess.done) publishMe(true); net(); });
+    c.on('close', net); c.on('message', receive); c.on('error', () => {});
+    return c; });
 }
 
 /* ---------- Egen posisjon ---------- */
