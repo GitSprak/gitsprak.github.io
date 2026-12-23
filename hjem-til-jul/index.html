@@ -322,7 +322,7 @@ function render() {
   $('state').textContent = demo ? 'Slik ser det ut når alle er på vei.' : err || (sess.done ? 'Du er i mål! Delingen er stoppet.' : sharing ? (fix ? 'Du deler posisjon. Hold siden åpen og skjermen på, helst med lader.' : 'Venter på GPS …') : 'Du deler ikke posisjon nå.');
   $('chips').style.display = sharing ? 'flex' : 'none';
   document.querySelectorAll('#chips button').forEach(b => b.setAttribute('aria-pressed', b.textContent === sess.note));
-  $('tog').hidden = demo || !dr; $('tog').textContent = sharing ? 'Stopp deling' : 'Del posisjon'; $('goal').textContent = goal ? 'Flytt mål' : 'Sett mål';
+  $('tog').hidden = demo; $('tog').textContent = !dr ? 'Bli med på tur' : sharing ? 'Stopp deling' : 'Del posisjon'; $('goal').textContent = goal ? 'Flytt mål' : 'Sett mål';
 }
 function fitAll() { if (!map) return; const pts = [...players.values(), goal].filter(Boolean).map(p => [p.lat, p.lon]); if (pts.length) map.fitBounds(pts, {padding:[50,50], maxZoom:13}); }
 function pick(on) { picking = on; $('pick').hidden = !on; $('pickok').disabled = true; $('pickt').textContent = 'Trykk på kartet der målet er.'; pending?.remove(); pending = null; }
@@ -350,7 +350,7 @@ $('goal').onclick = () => map ? pick(true) : null;
 $('pickno').onclick = () => pick(false);
 $('pickme').onclick = () => navigator.geolocation?.getCurrentPosition(p => { map.setView([p.coords.latitude, p.coords.longitude], 16); choose(p.coords.latitude, p.coords.longitude); }, () => { $('pickt').textContent = 'Fikk ikke posisjonen. Trykk på kartet i stedet.'; }, {enableHighAccuracy:true, timeout:15000});
 $('pickok').onclick = () => { const l = pending.getLatLng(); goal = {s:Date.now(), lat:+l.lat.toFixed(5), lon:+l.lng.toFixed(5)}; seen.set('maal', goal.s); sess.goal = goal; sess.start = 0; store.set('sess', sess); send('maal', goal); pick(false); checkDone(); publishMe(true); render(); fitAll(); };
-$('tog').onclick = () => { $('state').dataset.err = ''; sharing ? stopShare() : startGps(); };
+$('tog').onclick = () => { if (me.role !== 'd') { me.role = 'd'; store.set('me', me); } $('state').dataset.err = ''; sharing ? stopShare() : startGps(); };
 $('chips').onclick = e => { const b = e.target.closest('button'); if (!b) return; sess.note = sess.note === b.textContent ? '' : b.textContent; store.set('sess', sess); publishMe(true); render(); };
 $('list').onclick = e => { const b = e.target.closest('button'), p = b && players.get(b.dataset.id); if (p && map) map.setView([p.lat, p.lon], 13); };
 $('share').onclick = async () => { if (demo) { $('info').textContent = 'Lag et ekte løp for å få en lenke du kan dele.'; return; }
